@@ -1,0 +1,95 @@
+scalar DateTime @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\DateTime")
+
+type Query {
+    # @all: Visszaadja az összes rekordot az adatbázisból (Location::all())
+    locations: [Location!]! @all
+
+    # @find: Megkeres egy rekordot ID alapján (Location::find($id))    // EGY REKORD
+    location(id: ID! @eq): Location @find
+
+    # @all: Visszaadja az összes Weather sort
+    weather: [Weather!]! @all
+
+    # Custom resolver: Mivel a 'Statistics' nem adatbázis tábla, saját logikát hívunk
+    statistics: Statistics! @field(resolver: "App\\GraphQL\\Queries\\StatisticsResolver")
+}
+
+type Mutation {
+    # @create: Létrehoz egy új rekordot az input alapján
+    createWeather(input: CreateWeatherInput! @spread): Weather @create
+
+    # Custom resolver: Specifikus logika (pl. jogosultság ellenőrzés, side-effect)
+    setPublic(location_id: ID!, public: Boolean!): String!
+    @field(resolver: "App\\GraphQL\\Mutations\\LocationMutator@setPublic")
+}
+
+type Location {
+    id: ID!
+    name: String!
+    email: String!
+    lat: Float!
+    lon: Float!
+    public: Boolean!
+    created_at: DateTime!
+    updated_at: DateTime!
+
+    # Custom logika: A Location model getCurrentTempAttribute() metódusát hívja
+    currentTemp: Float @method(name: "getCurrentTempAttribute") @field(resolver: "App\\GraphQL\\Types\\Location\\CurrentTemp")
+}
+
+type Weather {
+    id: ID!
+    type: String!
+    location_id: ID!
+    temp: Float!
+    logged_at: DateTime!
+    created_at: DateTime!
+    updated_at: DateTime!
+
+    # @belongsTo: Eloquent kapcsolat feloldása (automatikus N+1 optimalizációval)
+    location: Location! @belongsTo
+
+    # @hasMany: Eloquent kapcsolat a Warningokhoz
+    warnings: [Warning!]! @hasMany
+    # DESCENDING by LEVEL
+    @orderBy(column: "level", direction: DESC)
+}
+
+type Warning {
+    id: ID!
+    level: Int!
+    message: String!
+    created_at: DateTime!
+    updated_at: DateTime!
+}
+
+# MUTÁCIÓ: CREATE !!!
+type Mutation {
+    createWeather(
+        input: CreateWeatherInput! @spread
+    ): Weather @create
+    setPublic(
+        location_id: ID!,
+        public: Boolean!
+    ): String! @field(resolver: "App\\GraphQL\\Mutations\\SetPublic")
+}
+
+
+input CreateWeatherInput {
+    type: String!
+    location_id: ID!
+    temp: Float!
+    logged_at: DateTime!
+}
+
+# Ez nem adatbázis modell, csak egy válasz típus (DTO)
+type Statistics {
+    locationCount: Int!
+    averageTemp: Float!
+    over30Celsius: Int!
+}
+
+# Custom Field Resolver
+# php artisan lighthouse:field Location currentTemp
+
+# php artisan lighthouse:mutation SetPublic
